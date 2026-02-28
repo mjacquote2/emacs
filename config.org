@@ -1,0 +1,223 @@
+#+TITLE: Literate Config
+#+AUTHOR: Major Jacquote II
+#+DESCRIPTION: Personal emacs config
+#+STARTUP: showeverything
+#+OPTIONS: toc:3
+
+* TABLE OF CONTENTS :toc:
+  - [[#a-note-on-tangling][A note on tangling]]
+  - [[#preload][Preload]]
+    - [[#theme][Theme]]
+    - [[#load-elpaca][Load Elpaca]]
+  - [[#general-settings][General Settings]]
+    - [[#misc-baseline-settings-to-make-emacs-more-pleasant][Misc. baseline settings to make emacs more pleasant.]]
+    - [[#turn-off-backup-files-ending-with-tilde-from-being-created][Turn off backup files ending with tilde from being created]]
+    - [[#turn-off-autosave-files-whose-file-names-are-surrounded-with--from-being-created][Turn off autosave files whose file names are surrounded with # from being created]]
+    - [[#optional-turn-on-tabs-in-emacs][Optional turn on tabs in emacs]]
+    - [[#transient-mark-mode][Transient mark mode]]
+    - [[#word--wrap][Word  wrap]]
+    - [[#window--size][Window  Size]]
+  - [[#evil][Evil]]
+    - [[#base-config][Base Config]]
+  - [[#general][General]]
+    - [[#base-config-1][Base Config]]
+  - [[#org][Org]]
+    - [[#base-config-2][Base Config]]
+    - [[#toc-org][toc-org]]
+    - [[#org-roam][Org Roam]]
+    - [[#org-roam-ui][Org Roam UI]]
+    - [[#org-misc][Org Misc.]]
+  - [[#scratch][Scratch]]
+    - [[#ai-generated-kill-buffer-with-no-confirmation][AI Generated Kill Buffer with no confirmation]]
+
+** A note on tangling
+It tangles to ~init-new.el~ because I don't want it to change the original file.  I'd like to be able to review the changes first. I opted for adding the tangle setting to individual blocks instead of making it global because I want to break these up into separate modules and tweak their loading for better performance. 
+
+** Preload
+*** Theme
+In cases where the themes aren't setup we load a dark theme first to avoid getting blasted by light mode emacs. This was also the original theme that I picked to run emacs. 
+#+begin_src emacs-lisp :tangle init-new.el
+(load-theme 'tango-dark) 
+#+end_src
+
+*** Load Elpaca
+Using Elpaca as the package manager. By default it is set up to load packages asynchronously which can help with startup load times.   It is also hooked into use package.  It has to come before most of the other settings that rely on it.  THe recommendation is to put it as early in the init file as needed. As of right now <2026-02-26 Thu> this is being loaded via a different file in order to keep the size of the init script down.  (This should be done with most modules)
+#+begin_src emacs-lisp
+(load "~/.emacs.d/elpaca.el")
+#+end_src
+
+** General Settings
+*** Misc. baseline settings to make emacs more pleasant. 
+#+begin_src emacs-lisp
+  (setq inhibit-startup-message t
+        visual-bell t)
+  (scroll-bar-mode -1)
+  (tool-bar-mode -1)
+  (tooltip-mode -1)
+  (set-fringe-mode 10)
+  (electric-indent-mode t)
+  (menu-bar-mode -1)
+  (global-display-line-numbers-mode t)
+  (which-key-mode)
+
+
+#+end_src
+
+*** Turn off backup files ending with tilde from being created
+#+begin_src emacs-lisp
+(setq make-backup-files nil)
+#+end_src
+
+*** Turn off autosave files whose file names are surrounded with # from being created
+#+begin_src emacs-lisp
+(setq auto-save-default nil) 
+#+end_src
+
+*** Optional turn on tabs in emacs
+#+begin_src emacs-lisp
+(tab-bar-mode 1) 
+#+end_src
+
+*** Transient mark mode
+Ok so this one might actually be enabled by default.   But I think it controls the highlight mode? I don't know where I got it from.  Possibly System Crafters.
+#+begin_src emacs-lisp
+(transient-mark-mode 1)
+#+end_src
+
+*** Word  wrap
+#+begin_src emacs-lisp
+(add-hook 'text-mode-hook 'visual-line-mode)
+#+end_src
+
+*** Window  Size
+ Window position isn't set in this file because this emacs is currently running on wayland. In wayland the compositor sets the window position.  It would have to allow individual windows to set their own position. Howeve, as is now the compositor has final say on where the window opoens up.  So it has to be set there.  In KDE this is in "window rules" under system settings. 
+ #+begin_src emacs-lisp
+(setq initial-frame-alist
+      (append initial-frame-alist
+	      '((width  . 200)
+		(height . 40))))
+ #+end_src
+
+
+** Evil
+*** Base Config
+Evil mode is preferred to the normal emacs controls.  I consider it a best of both worlds approach currently. It's not quite Vi/Vim but it does seem to work nicely in emacs.
+The evil-want-C-i-jump nil is there so C-i can be used to insert a tab instead of jumping forward in a jump list like Vim. 
+#+begin_src emacs-lisp
+(use-package evil :init (evil-mode t) :ensure t :demand t)
+(setq evil-want-C-i-jump nil)
+#+end_src
+
+** General
+*** Base Config
+General.el is one of the mechanisms we are using for shortcuts. This allows a leader key to be defined.  So far there are not any shortcuts defined.  Partly because I'm not sure what all is bound to what due to the changes Evil Mode has made.   But this does install the package and set up the space character to be the leader key.
+#+begin_src emacs-lisp
+(use-package general
+  :ensure t
+  :config
+  (general-evil-setup)
+  (general-create-definer mj/leader-keys
+			  :states '(normal insert visual emacs)
+			  :keymaps 'override
+			  :prefix "SPC"
+			  :global-prefix "M-SPC"))
+#+end_src
+
+** Org
+*** Base Config
+First step is to update org to a newer version.   We're hooking into use-package for this. First the config is told to load the package sychronously and then after doing that wait until the package is fully loaded before doing anything else.   This is because there are a few configurations that are dependant on org to finish loading in its entirety.  Also this is so the system version doesn't override the version that is fetched by ~Elpaca~. At the time of writing this is v9.8. =org-mouse= is enabled to allow for things like checking check boxes and foling and unfolding sections.
+
+Notes on the =:commands= section.   They are set to load org mode if either of these commands are called or used to open a file.  The =:mode= is creating a file association with =.org= files. The extensions don't matter as we can load org from most flat text filetypes but doing it this way makes it easier to manage. Added benefits are managing files with that have that extension.
+
+#+begin_src emacs-lisp
+(use-package org
+  :ensure (:wait t)
+  :mode ("\\.org$". org-mode)
+  :commands (org-mode org-babel-load-file)
+  :config
+  (require 'org-mouse))
+
+#+end_src
+
+*** toc-org
+[[https://github.com/snosov1/toc-org][toc-org]] is a project that allows for an auto generated table of contents in org-mode.   The depth has to be set in the TOC tag and can also be set in =toc-org-max-depth=.   I had to delete the toc and regenerate it by adding in the header for the table of contents along with the tag and then saving.  This process can be found on [[https://youtu.be/d1fgypEiQkE?si=Ximh6yV2AqWfhLnf&t=2225][DistroTube]] in his video on configuring emacs.
+
+#+begin_src emacs-lisp
+(use-package toc-org
+  :ensure t
+  :after org
+  :hook (org-mode . toc-org-enable)
+  :commands toc-org-enable
+  :config
+  (setq toc-org-max-depth 3))
+#+end_src
+
+*** Org Roam
+Org-Roam requires sqlite3 to be installed and for the =~/Documents/org-roam= to be avaible. 
+#+begin_src emacs-lisp
+(use-package org-roam
+  :ensure t
+  :init
+  (setq org-roam-v2-ack t)
+  (setq org-roam-db-location (expand-file-name "~/Documents/org-roam/org-roam.db"))
+  :custom
+  (org-roam-directory "~/Documents/org-roam")
+  (org-roam-completion-everywhere t)
+  :bind (("C-c n l" . org-roam-buffer-toggle)
+	 ("C-c n f" . org-roam-node-find)
+	 ("C-c n c" . org-roam-capture)
+	 ("C-c n j" . org-roam-dailies-capture-today)
+	 ("C-c n i" . org-roam-node-insert)
+	 :map org-mode-map
+	 ("C-M-i" . completion-at-point)
+	 :map org-roam-dailies-map
+	 ("Y" . org-roam-dailies-capture-yesterday)
+	 ("T" . org-roam-dailies-capture-tomorrow))
+  :bind-keymap
+  ("C-c n d" . org-roam-dailies-map)
+  :config
+  (require 'org-roam-dailies)
+  (org-roam-db-autosync-mode))
+#+end_src
+
+*** Org Roam UI
+This sets up a web ui in order to view the map of org roam note captures
+#+begin_src emacs-lisp
+(use-package org-roam-ui
+  :ensure (:host github :repo "org-roam/org-roam-ui" :branch "main" :files ("*.el" "out"))
+  :after org-roam
+  :config
+  (setq org-roam-ui-sync-theme t
+	org-roam-ui-follow t
+	org-roam-ui-update-on-save t
+	org-roam-ui-open-on-start t))
+#+end_src
+
+*** Org Misc.
+=org-pretty-entites= allows us to use UTF-8 characters in org mode.  More information is available in the [[ https://orgmode.org/manual/Special-Symbols.html][docs]].
+=org-startup-indented= is for nicer indentations in org-mode. This can cause some issues with headings....... but it does make lining up code easier.
+The other options are to make more pleasant. (More to follow later.) This should be refactored later to 
+#+begin_src emacs-lisp
+(setq org-startup-indented t
+      org-bullets-bullet-list '(" ") ;; no bullets, needs org-bullets package 
+      org-ellipsis " 🢓 " ;; folding symbol
+      org-pretty-entities t
+      org-hide-emphasis-markers t  ;; show styled text instead of symbols used to style text
+      org-agenda-block-separator ""
+      org-fontify-whole-heading-line t
+      org-fontify-done-headline t
+      org-fontify-quote-and-verse-blocks t)
+#+end_src
+
+** Scratch
+*** AI Generated Kill Buffer with no confirmation
+#+begin_src emacs-lisp
+  (defun volatile-kill-buffer ()
+    "Kill current buffer unconditionally."
+    (interactive)
+    (let ((buffer-modified-p nil))
+      (kill-buffer (current-buffer))))
+
+  ;; Rebind C-x k to use to use the new function
+  (global-set-key (kbd "C-x k") 'volatile-kill-buffer)
+#+end_src
